@@ -32,33 +32,17 @@ jobs:
           if (!$project) { throw 'VPC did not generate tier1 project' }
           msbuild $project.FullName /m /p:Configuration=${{ matrix.configuration }} /p:Platform=x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Install Source SDK 2013 dedicated server runtime
-        if: matrix.configuration == 'Debug'
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force steamcmd | Out-Null
-          Invoke-WebRequest https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip -OutFile steamcmd.zip
-          Expand-Archive steamcmd.zip steamcmd -Force
-          $install = Join-Path $PWD 'sdk-runtime'
-          & .\steamcmd\steamcmd.exe +@sSteamCmdForcePlatformType windows +force_install_dir $install +login anonymous +app_update 244310 validate +quit
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $dll = Get-ChildItem $install -Recurse -Filter tier0.dll | Where-Object { $_.DirectoryName -match 'win64|x64' } | Select-Object -First 1
-          if (!$dll) { throw 'Steam SDK runtime did not provide x64 tier0.dll' }
-          dumpbin /headers $dll.FullName | Select-String 'machine'
-          $dll.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Compile and run regression
         shell: pwsh
         run: |
           $lib = Get-ChildItem src/lib/public/x64 -Filter tier1.lib | Select-Object -First 1
           if (!$lib) { throw 'tier1.lib not found' }
           $flags = if ('${{ matrix.configuration }}' -eq 'Debug') { @('/MTd','/D_DEBUG','/DDEBUG','/Od') } else { @('/MT','/DNDEBUG','/O2') }
-          cl.exe /nologo /EHsc /std:c++17 @flags /DWIN32 /DWIN64 /DTIER1_STATIC_LIB /DPLATFORM_64BITS /DCOMPILER_MSVC /DCOMPILER_MSVC64 /DSOURCESDK /DSOURCE_SDK /Isrc/public /Isrc/public/tier0 /Isrc/public/tier1 src/tier1/tests/signed_varint64_regression.cpp /Fe:varint64-test.exe /link /LIBPATH:src/lib/public/x64 tier1.lib tier0.lib vstdlib.lib
+          cl.exe /nologo /EHsc /std:c++17 @flags /DWIN32 /DWIN64 /DTIER1_STATIC_LIB /DPLATFORM_64BITS /DCOMPILER_MSVC /DCOMPILER_MSVC64 /DSOURCESDK /DSOURCE_SDK /Isrc/public /Isrc/public/tier0 /Isrc/public/tier1 src/tier1/tests/signed_varint64_regression.cpp /Fe:varint64-test.exe /link /LIBPATH:src/lib/public/x64 tier1.lib tier0.lib vstdlib.lib delayimp.lib /DELAYLOAD:tier0.dll
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:PATH = "$PWD/src/lib/public/x64;$PWD/src/game/bin/win64;$env:PATH"
-          # Debug SDK imports may require the debug CRT or SDK DLLs.
-          $debugCrt = Join-Path $env:VCToolsRedistDir 'debug_nonredist/x64/Microsoft.VC143.DebugCRT'
-          $sdkDllDirs = Get-ChildItem src -Recurse -File -Filter '*.dll' | Where-Object { $_.DirectoryName -match 'win64|x64' } | ForEach-Object { $_.DirectoryName } | Sort-Object -Unique
-          $env:PATH = (@($debugCrt) + @($sdkDllDirs) + @($env:PATH)) -join ';'
+          # Load tier0 only if a debug diagnostic actually calls it.
+          # A failed assertion still fails the test; no assertion is disabled.
           dumpbin /dependents varint64-test.exe
           Write-Host 'Link succeeded; starting regression executable'
           $p = Start-Process -FilePath "$PWD/varint64-test.exe" -NoNewWindow -Wait -PassThru
