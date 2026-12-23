@@ -41,6 +41,11 @@ jobs:
           cl.exe /nologo /EHsc /std:c++17 @flags /DWIN32 /DWIN64 /DTIER1_STATIC_LIB /DPLATFORM_64BITS /DCOMPILER_MSVC /DCOMPILER_MSVC64 /DSOURCESDK /DSOURCE_SDK /Isrc/public /Isrc/public/tier0 /Isrc/public/tier1 src/tier1/tests/signed_varint64_regression.cpp /Fe:varint64-test.exe /link /LIBPATH:src/lib/public/x64 tier1.lib tier0.lib vstdlib.lib
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:PATH = "$PWD/src/lib/public/x64;$PWD/src/game/bin/win64;$env:PATH"
+          # Debug SDK imports may require the debug CRT or SDK DLLs.
+          $debugCrt = Join-Path $env:VCToolsRedistDir 'debug_nonredist/x64/Microsoft.VC143.DebugCRT'
+          $sdkDllDirs = Get-ChildItem src -Recurse -File -Filter '*.dll' | Where-Object { $_.DirectoryName -match 'win64|x64' } | ForEach-Object { $_.DirectoryName } | Sort-Object -Unique
+          $env:PATH = (@($debugCrt) + @($sdkDllDirs) + @($env:PATH)) -join ';'
+          dumpbin /dependents varint64-test.exe
           Write-Host 'Link succeeded; starting regression executable'
           $p = Start-Process -FilePath "$PWD/varint64-test.exe" -NoNewWindow -Wait -PassThru
           Write-Host "Regression process exit code: $($p.ExitCode)"
