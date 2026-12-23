@@ -37,7 +37,7 @@ jobs:
         run: |
           $lib = Get-ChildItem src/lib/public/x64 -Filter tier1.lib | Select-Object -First 1
           if (!$lib) { throw 'tier1.lib not found' }
-          $flags = if ('${{ matrix.configuration }}' -eq 'Debug') { @('/MDd','/D_DEBUG','/Od') } else { @('/MD','/DNDEBUG','/O2') }
+          $flags = if ('${{ matrix.configuration }}' -eq 'Debug') { @('/MTd','/D_DEBUG','/Od') } else { @('/MT','/DNDEBUG','/O2') }
           cl.exe /nologo /EHsc /std:c++17 @flags /DWIN32 /DWIN64 /DPLATFORM_64BITS /DCOMPILER_MSVC /DCOMPILER_MSVC64 /DSOURCESDK /DSOURCE_SDK /Isrc/public /Isrc/public/tier0 /Isrc/public/tier1 src/tier1/tests/signed_varint64_regression.cpp /Fe:varint64-test.exe /link /LIBPATH:src/lib/public/x64 tier1.lib tier0.lib vstdlib.lib
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:PATH = "$PWD/src/lib/public/x64;$PWD/src/game/bin/win64;$env:PATH"
