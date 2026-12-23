@@ -24,7 +24,11 @@ int main()
 		uint32 buffer[4] = {}; // Bitbuf storage must be dword-aligned.
 		bf_write writer(buffer, sizeof(buffer));
 		writer.WriteSignedVarInt64(expected);
-		if (writer.IsOverflowed()) return 1;
+		if (writer.IsOverflowed())
+		{
+			std::fprintf(stderr, "WriteSignedVarInt64 overflow: expected=%lld\\n", (long long)expected);
+			return 1;
+		}
 
 		bf_read reader(buffer, sizeof(buffer), writer.GetNumBitsWritten());
 		const int64 actual = reader.ReadSignedVarInt64();
