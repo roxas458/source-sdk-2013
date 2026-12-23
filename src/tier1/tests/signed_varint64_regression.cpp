@@ -30,7 +30,7 @@ int main()
 		const int64 actual = reader.ReadSignedVarInt64();
 		if (reader.IsOverflowed() || actual != expected)
 		{
-			std::fprintf(stderr, "Signed VarInt64 round trip failed\n");
+			std::fprintf(stderr, "Signed VarInt64 round trip failed: expected=%lld actual=%lld overflow=%d bits=%d bytes=%d\\n", (long long)expected, (long long)actual, reader.IsOverflowed() ? 1 : 0, writer.GetNumBitsWritten(), writer.GetNumBytesWritten());
 			return 1;
 		}
 	}
