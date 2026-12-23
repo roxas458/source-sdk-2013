@@ -32,7 +32,7 @@ jobs:
           if (!$project) { throw 'VPC did not generate tier1 project' }
           msbuild $project.FullName /m /p:Configuration=${{ matrix.configuration }} /p:Platform=x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Install Source SDK Base 2013 Multiplayer runtime
+      - name: Install Source SDK 2013 dedicated server runtime
         if: matrix.configuration == 'Debug'
         shell: pwsh
         run: |
@@ -40,7 +40,7 @@ jobs:
           Invoke-WebRequest https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip -OutFile steamcmd.zip
           Expand-Archive steamcmd.zip steamcmd -Force
           $install = Join-Path $PWD 'sdk-runtime'
-          & .\steamcmd\steamcmd.exe +force_install_dir $install +login anonymous +app_update 243750 validate +quit
+          & .\steamcmd\steamcmd.exe +@sSteamCmdForcePlatformType windows +force_install_dir $install +login anonymous +app_update 244310 validate +quit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $dll = Get-ChildItem $install -Recurse -Filter tier0.dll | Where-Object { $_.DirectoryName -match 'win64|x64' } | Select-Object -First 1
           if (!$dll) { throw 'Steam SDK runtime did not provide x64 tier0.dll' }
