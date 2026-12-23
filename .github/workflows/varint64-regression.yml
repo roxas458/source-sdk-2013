@@ -1,0 +1,45 @@
+name: Signed VarInt64 regression
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/signed-varint64-truncation]
+
+permissions:
+  contents: read
+
+jobs:
+  tier1:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Generate SDK projects
+        working-directory: src
+        shell: cmd
+        run: createallprojects.bat
+      - name: Build native tier1
+        shell: pwsh
+        run: |
+          $project = Get-ChildItem src/tier1 -Filter '*.vcxproj' | Where-Object { $_.Name -match 'tier1' } | Select-Object -First 1
+          if (!$project) { throw 'VPC did not generate tier1 project' }
+          msbuild $project.FullName /m /p:Configuration=${{ matrix.configuration }} /p:Platform=x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compile and run regression
+        shell: pwsh
+        run: |
+          $lib = Get-ChildItem src/lib/public/x64 -Filter tier1.lib | Select-Object -First 1
+          if (!$lib) { throw 'tier1.lib not found' }
+          $flags = if ('${{ matrix.configuration }}' -eq 'Debug') { @('/MDd','/D_DEBUG','/Od') } else { @('/MD','/DNDEBUG','/O2') }
+          cl.exe /nologo /EHsc /std:c++17 @flags /DWIN32 /DWIN64 /DPLATFORM_64BITS /DCOMPILER_MSVC /DCOMPILER_MSVC64 /DSOURCESDK /DSOURCE_SDK /Isrc/public /Isrc/public/tier0 /Isrc/public/tier1 src/tier1/tests/signed_varint64_regression.cpp /Fe:varint64-test.exe /link /LIBPATH:src/lib/public/x64 tier1.lib tier0.lib vstdlib.lib
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PATH = "$PWD/src/lib/public/x64;$PWD/src/game/bin/win64;$env:PATH"
+          .\varint64-test.exe
+          exit $LASTEXITCODE
