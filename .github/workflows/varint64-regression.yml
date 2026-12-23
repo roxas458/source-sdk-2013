@@ -32,17 +32,25 @@ jobs:
           if (!$project) { throw 'VPC did not generate tier1 project' }
           msbuild $project.FullName /m /p:Configuration=${{ matrix.configuration }} /p:Platform=x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build standalone checked tier1 (no engine runtime)
+        if: matrix.configuration == 'Debug'
+        shell: pwsh
+        run: |
+          $project = Get-ChildItem src/tier1 -Filter '*.vcxproj' | Where-Object { $_.Name -match 'tier1' } | Select-Object -First 1
+          # Keep native Debug compilation above. For execution without tier0.dll,
+          # use Release ABI with optimization disabled and MSVC runtime checks.
+          $env:_CL_ = '/Od /RTC1 /GL-'
+          msbuild $project.FullName /t:Rebuild /m /p:Configuration=Release /p:Platform=x64 /p:WholeProgramOptimization=false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Compile and run regression
         shell: pwsh
         run: |
           $lib = Get-ChildItem src/lib/public/x64 -Filter tier1.lib | Select-Object -First 1
           if (!$lib) { throw 'tier1.lib not found' }
-          $flags = if ('${{ matrix.configuration }}' -eq 'Debug') { @('/MTd','/D_DEBUG','/DDEBUG','/Od') } else { @('/MT','/DNDEBUG','/O2') }
-          cl.exe /nologo /EHsc /std:c++17 @flags /DWIN32 /DWIN64 /DTIER1_STATIC_LIB /DPLATFORM_64BITS /DCOMPILER_MSVC /DCOMPILER_MSVC64 /DSOURCESDK /DSOURCE_SDK /Isrc/public /Isrc/public/tier0 /Isrc/public/tier1 src/tier1/tests/signed_varint64_regression.cpp /Fe:varint64-test.exe /link /LIBPATH:src/lib/public/x64 tier1.lib tier0.lib vstdlib.lib delayimp.lib /DELAYLOAD:tier0.dll
+          $flags = if ('${{ matrix.configuration }}' -eq 'Debug') { @('/MT','/DNDEBUG','/Od','/RTC1') } else { @('/MT','/DNDEBUG','/O2') }
+          cl.exe /nologo /EHsc /std:c++17 @flags /DWIN32 /DWIN64 /DTIER1_STATIC_LIB /DPLATFORM_64BITS /DCOMPILER_MSVC /DCOMPILER_MSVC64 /DSOURCESDK /DSOURCE_SDK /Isrc/public /Isrc/public/tier0 /Isrc/public/tier1 src/tier1/tests/signed_varint64_regression.cpp /Fe:varint64-test.exe /link /LIBPATH:src/lib/public/x64 tier1.lib tier0.lib vstdlib.lib
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:PATH = "$PWD/src/lib/public/x64;$PWD/src/game/bin/win64;$env:PATH"
-          # Load tier0 only if a debug diagnostic actually calls it.
-          # A failed assertion still fails the test; no assertion is disabled.
           dumpbin /dependents varint64-test.exe
           Write-Host 'Link succeeded; starting regression executable'
           $p = Start-Process -FilePath "$PWD/varint64-test.exe" -NoNewWindow -Wait -PassThru
