@@ -48,6 +48,20 @@ jobs:
           Write-Host "Regression process exit code: $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { exit $p.ExitCode }
           Write-Host 'Native Release regression passed'
+      - name: Verify regression fails on original SDK
+        if: matrix.configuration == 'Release'
+        shell: pwsh
+        run: |
+          git checkout 20709ee115380dea9bdab5da70243262d25ae1dd -- src/tier1/bitbuf.cpp
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $project = Get-ChildItem src/tier1 -Filter '*.vcxproj' | Where-Object { $_.Name -match 'tier1' } | Select-Object -First 1
+          msbuild $project.FullName /t:Rebuild /m /p:Configuration=Release /p:Platform=x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cl.exe /nologo /EHsc /std:c++17 /MT /DNDEBUG /O2 /DWIN32 /DWIN64 /DTIER1_STATIC_LIB /DPLATFORM_64BITS /DCOMPILER_MSVC /DCOMPILER_MSVC64 /DSOURCESDK /DSOURCE_SDK /Isrc/public /Isrc/public/tier0 /Isrc/public/tier1 src/tier1/tests/signed_varint64_regression.cpp /Fe:varint64-original.exe /link /LIBPATH:src/lib/public/x64 tier1.lib tier0.lib vstdlib.lib
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $p = Start-Process -FilePath "$PWD/varint64-original.exe" -NoNewWindow -Wait -PassThru
+          if ($p.ExitCode -ne 1) { throw "Expected regression failure (1), got $($p.ExitCode)" }
+          Write-Host 'Original SDK correctly failed regression'
       - name: Report Debug runtime limitation
         if: matrix.configuration == 'Debug'
         shell: pwsh
